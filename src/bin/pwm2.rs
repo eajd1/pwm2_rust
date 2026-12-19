@@ -8,7 +8,7 @@ use pwm2_rust::{
     smsg::SMsg,
     connect,
 };
-use std::fs;
+use std::{fs, path::Path};
 use rand::Rng;
 use arboard::Clipboard;
 
@@ -167,6 +167,38 @@ fn main() {
             ["user"] => println!("{}", user_info),
             ["clear"] => {
                 clearscreen::clear().expect("Failed to clear screen");
+            },
+            ["export"] => {
+                for file in fs::read_dir(user_info.user_path())
+                    .expect("Unable to read user directory") {
+                    // If there is a file
+                    if let Ok(file) = file {
+                        // If the file has a name
+                        if let Some(name) = file.file_name().to_str() {
+                            // Need to decrypt name using user_info.hash()
+                            let mut name = SMsg::from_hex_string_one_line(name);
+                            name.decrypt(&user_info.hash());
+                            let name = name.to_utf8_string();
+
+                            if let Some(entry_file) = get_file(&user_info, &name) {
+                                let mut output = String::new();
+                                for index in 0..entry_file.len() {
+                                    if let Some(entry) = entry_file.get(index) {
+                                        let mut message = entry.get_message();
+                                        message.decrypt(&user_info.password());
+                                        output = output + &entry.get_timestamp().to_string() + "\n" + &message.to_utf8_string() + "\n";
+                                    }
+                                }
+                                println!("{}", &name);
+                                if let Err(e) = save(Path::new(&format!("plain/{}.txt", name)), &output) {
+                                    println!("{}", e);
+                                }
+                            } else {
+                                println!("\nCould not find file: {}\n", name);
+                            }
+                        }
+                    }
+                }
             },
             ["exit", ..] => break,
             [""] | [] => continue,
