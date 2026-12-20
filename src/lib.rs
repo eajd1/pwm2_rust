@@ -4,11 +4,7 @@ use crate::{
     entry_file::EntryFile,
 };
 use std::{
-    io::{stdin, stdout, Write},
-    time::Instant,
-    path::PathBuf,
-    path::Path,
-    fs,
+    fs, io::{Write, stdin, stdout}, path::{Path, PathBuf}, str::FromStr,
 };
 use rpassword::read_password;
 
@@ -21,9 +17,6 @@ pub mod bytes;
 pub mod connect;
 
 
-pub trait FromString where Self: std::fmt::Display {
-    fn from_string(string: &str) -> Self;
-}
 
 pub fn save(path: &Path, string: &str) -> std::io::Result<()> {
     fs::write(path, string)
@@ -44,8 +37,8 @@ pub fn confirm_message(message: &str) -> bool {
     }
 }
 
-/// Creates a new directory printing all errors to stderr,
-/// except when the directory already exists  
+/// Creates a new directory, except when the directory already exists,
+/// printing all errors to stderr
 pub fn create_dir(path: &PathBuf) {
     if let Err(err) = fs::create_dir(path) {
         if err.kind() != std::io::ErrorKind::AlreadyExists {
@@ -98,67 +91,12 @@ pub fn get_confirm_password() -> String {
     }
 }
 
-/// Reads text from a file or the input and encrypts it with a password
-/// 
-/// Returns the result of the encryption as a hex string
-pub fn new_message() -> String {
-    let input = get_input("Enter message: ");
-
-    // File input
-    // let file = match fs::read_to_string(&input) {
-    //     Ok(x) => x,
-    //     Err(_) => input,
-    // };
-    let file = input;
-
-    let password = get_confirm_password();
-
-    // Encryption
-    let mut msg = SMsg::new::<String>(&file);
-    let start = Instant::now();
-    msg.encrypt(&password);
-    println!("Encrypted in: {:?}", start.elapsed());
-
-    // Output
-    msg.to_string()
-}
-
-/// Encrypts the given message by the password input
-/// 
-/// Returns the encryption as hex string
-pub fn encrypt_message(message: String) -> String {
-    let password = get_confirm_password();
-
-    // Encryption
-    let mut msg = SMsg::new::<String>(&message);
-    let start = Instant::now();
-    msg.encrypt(&password);
-    println!("Encrypted in: {:?}", start.elapsed());
-
-    // Output
-    msg.to_string()
-}
-
-/// Encrypts the given message by the password parameter
-/// 
-/// Returns the encryption as hex string
-pub fn encrypt_message_with_password(message: String, password: String) -> String {
-    // Encryption
-    let mut msg = SMsg::new::<String>(&message);
-    let start = Instant::now();
-    msg.encrypt(&password);
-    println!("Encrypted in: {:?}", start.elapsed());
-
-    // Output
-    msg.to_string()
-}
-
 /// Returns the [EntryFile] of the given name, if it exists
 pub fn get_file(user_info: &UserInfo, name: &str) -> Option<EntryFile> {
     let mut name = SMsg::new::<String>(&String::from(name));
-    name.encrypt(&user_info.hash());
+    name.encrypt(&user_info);
     match load(&user_info.user_path().join(&name.to_hex_string_one_line())) {
-        Ok(file) => Some(EntryFile::from_string(&file)),
+        Ok(file) => Some(EntryFile::from_str(&file).unwrap()),
         Err(_) => {
             None
         },

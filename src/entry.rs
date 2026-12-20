@@ -1,6 +1,5 @@
 use crate::{
     smsg::SMsg,
-    FromString,
 };
 use std::fmt::Display;
 use chrono::{Utc, DateTime};
@@ -53,16 +52,18 @@ impl Display for Entry {
     }
 }
 
-impl FromString for Entry {
+impl std::str::FromStr for Entry {
+    
+    type Err = ();
+    
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut split = s.split("\n\n");
+        let timestamp = split.next().ok_or(())?;
+        let message = split.next().ok_or(())?;
 
-    fn from_string(string: &str) -> Self {
-        let mut split = string.split("\n\n");
-        let timestamp = split.next().unwrap();
-        let message = split.next().unwrap();
-
-        return Entry {
-            timestamp: timestamp.parse().unwrap(),
-            message: SMsg::from_string(&message),
-        }
+        return Ok(Entry {
+            timestamp: timestamp.parse().map_err(|_| ())?,
+            message: SMsg::from_str(&message)?,
+        })
     }
 }

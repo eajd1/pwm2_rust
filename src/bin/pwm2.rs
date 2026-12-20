@@ -1,4 +1,4 @@
-// pwm2.2
+// pwm2.3
 
 use pwm2_rust::{
     *,
@@ -13,7 +13,7 @@ use rand::Rng;
 use arboard::Clipboard;
 
 fn main() {
-    println!("PWM 2.2");
+    println!("PWM 2.3");
     if fs::metadata(&get_base_path()).is_err() {
         println!("Creating files in {:?}\nClose program if you don't want to.",
             std::env::current_dir().expect("Couldn't get current directory"));

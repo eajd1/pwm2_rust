@@ -2,15 +2,12 @@ use crate::{
     user_info::UserInfo,
     entry::Entry,
     entry_file::EntryFile,
-    FromString,
     smsg::SMsg,
     get_file,
     save_file,
 };
 use std::{
-    io::prelude::*,
-    net::{TcpStream, TcpListener},
-    fs,
+    fs, io::prelude::*, net::{TcpListener, TcpStream}, str::FromStr,
 };
 use local_ip_address::local_ip;
 use chrono::{Utc, DateTime};
@@ -58,7 +55,7 @@ impl Message {
             str if str.starts_with("Request ") =>
                 Self::Request(str.trim_start_matches("Request ").to_string()),
             str if str.starts_with("Entry ") => {
-                Self::Entry(Entry::from_string(str.trim_start_matches("Entry ")))
+                Self::Entry(Entry::from_str(str.trim_start_matches("Entry ")).unwrap())
             },
 
             _ => Self::Error(String::from("Invalid Message")),
@@ -144,7 +141,7 @@ fn valid_ip(ip: &str) -> bool {
 pub fn host(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
     // Check Hash
     if let Message::Hash(user_hash) = read_stream(&stream)? {
-        if user_hash == user_info.hash() {
+        if user_hash == user_info.get_hash() {
             write_stream(&stream, &Message::Ok)?;
             println!("Matching user found");
         } else {
@@ -232,7 +229,7 @@ pub fn host(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
 
 /// The process of a sync client
 pub fn client(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
-    write_stream(&stream, &Message::Hash(user_info.hash()))?;
+    write_stream(&stream, &Message::Hash(user_info.get_hash()))?;
     // Transmit the name and date of all the files
     if let Message::Ok = read_stream(&stream)? {
         println!("Connection established");

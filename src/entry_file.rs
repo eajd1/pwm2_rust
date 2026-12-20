@@ -3,7 +3,6 @@ use crate::{
     user_info::UserInfo,
     entry::Entry,
     SMsg,
-    FromString,
 };
 
 /// Represents a Single [Entry] and all its backups from a file
@@ -19,7 +18,7 @@ impl EntryFile {
         EntryFile {
             name: {
                 let mut name = SMsg::new::<String>(&String::from(name));
-                name.encrypt(&user_info.hash());
+                name.encrypt(&user_info);
                 name
             },
             entries: vec![entry],
@@ -29,7 +28,7 @@ impl EntryFile {
     /// Changes the name field to the given name encrypted by the given [UserInfo]
     pub fn rename(&mut self, user_info: &UserInfo, name: &str) {
         let mut name = SMsg::new::<String>(&String::from(name));
-        name.encrypt(&user_info.hash());
+        name.encrypt(&user_info);
         self.name = name;
     }
 
@@ -105,19 +104,21 @@ impl std::fmt::Display for EntryFile {
     }
 }
 
-impl FromString for EntryFile {
-
-    fn from_string(string: &str) -> Self {
-        let mut split = string.split("\ne\n");
-        let name = split.next().expect("Nothing to split");
+impl std::str::FromStr for EntryFile {
+    
+    type Err = ();
+    
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let mut split = s.split("\ne\n");
+        let name = split.next().ok_or(())?;
         let split = split.next().expect("Couldn't find next value in split")
             .split("\n\n\n");
-        EntryFile {
+        Ok(EntryFile {
             name: SMsg::from_hex_string_one_line(name),
             entries: split.map(|entry| -> Entry {
-                Entry::from_string(&entry)
+                Entry::from_str(&entry).unwrap()
             })
             .collect::<Vec<Entry>>(),
-        }
+        })
     }
 }

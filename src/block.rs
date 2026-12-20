@@ -3,10 +3,10 @@ use std::{
     fmt::Display,
     ops::BitXor,
 };
-use sha2::{Sha512, Digest};
+use sha3::{Digest, Sha3_512};
 
 /// Block512 is an array of 64 u8(bytes) representing 512 bits
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq)]
 pub struct Block512 {
     bytes: [u8; 64],
 }
@@ -21,6 +21,14 @@ impl Block512 {
     /// Creates a new [Block512] initialised to fill
     pub fn fill_new(fill: u8) -> Block512 {
         Block512 { bytes: [fill; 64] }
+    }
+
+    pub fn get_bytes(&self) -> &[u8; 64] {
+        &self.bytes
+    }
+
+    pub fn get_mut_bytes(&mut self) -> &mut [u8; 64] {
+        &mut self.bytes
     }
 
     /// Creates a new Block512 from a vector of bytes
@@ -85,28 +93,22 @@ impl Block512 {
         Self::from_bytes_vec(&bytes)
     }
 
-    /// Returns the SHA512 hash of the given &str
+    /// Returns the [Sha3_512] hash of the given &str
     pub fn get_hash(password: &str) -> Block512 {
         // Hashing
-        let mut hasher = Sha512::new();
+        let mut hasher = Sha3_512::new();
         hasher.update(password.as_bytes());
         let result = hasher.finalize();
         return Block512::from_bytes(&result[..]);
     }
 
-    /// Returns the SHA512 hash of the given &str as String
+    /// Returns the [Sha3_512] hash of the given &str as String
     pub fn get_hash_string(password: &str) -> String {
         // Hashing
-        let mut hasher = Sha512::new();
+        let mut hasher = Sha3_512::new();
         hasher.update(password.as_bytes());
         let result = hasher.finalize();
         return Block512::from_bytes(&result[..]).as_hex();
-    }
-
-    pub fn sum(&self) -> u8 {
-        self.bytes.into_iter().reduce(|l, r| -> u8 {
-            l.wrapping_add(r)
-        }).unwrap()
     }
 }
  
