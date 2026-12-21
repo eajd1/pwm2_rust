@@ -1,12 +1,7 @@
 // pwm2.3
 
 use pwm2_rust::{
-    *,
-    user_info::UserInfo,
-    entry_file::EntryFile,
-    entry::Entry,
-    smsg::SMsg,
-    connect,
+    block::Block512, bytes::Bytes, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
 };
 use std::{fs, path::Path};
 use rand::Rng;
@@ -175,9 +170,8 @@ fn main() {
                     if let Ok(file) = file {
                         // If the file has a name
                         if let Some(name) = file.file_name().to_str() {
-                            // Need to decrypt name using user_info.hash()
-                            let mut name = SMsg::from_hex_string_one_line(name);
-                            name.decrypt(&user_info.hash());
+                            // Need to decrypt name using user_info.get_hash()
+                            let name = &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash();
                             let name = name.to_utf8_string();
 
                             if let Some(entry_file) = get_file(&user_info, &name) {
@@ -185,7 +179,7 @@ fn main() {
                                 for index in 0..entry_file.len() {
                                     if let Some(entry) = entry_file.get(index) {
                                         let mut message = entry.get_message();
-                                        message.decrypt(&user_info.password());
+                                        message.decrypt(&user_info).unwrap();
                                         output = output + &entry.get_timestamp().to_string() + "\n" + &message.to_utf8_string() + "\n";
                                     }
                                 }
@@ -209,7 +203,7 @@ fn main() {
 
 fn new_entry(user_info: &UserInfo) -> Entry {
     let mut message = SMsg::new::<String>(&get_input("Enter message: "));
-    message.encrypt(&user_info.password());
+    message.encrypt(user_info);
     return Entry::new(message);
 }
 
@@ -223,7 +217,7 @@ fn random_entry(user_info: &UserInfo, length: usize) -> Entry {
         input = get_input("generate a new password? (y/n) ").to_lowercase();
     }
     let mut message = SMsg::new::<String>(&string);
-    message.encrypt(&user_info.password());
+    message.encrypt(user_info);
     return Entry::new(message);
 }
 
@@ -287,7 +281,7 @@ fn open_entry(user_info: &UserInfo, entry_file: &EntryFile, index: usize) ->
     Option<String> {
     if let Some(entry) = entry_file.get(index) {
         let mut message = entry.get_message();
-        message.decrypt(&user_info.password());
+        message.decrypt(user_info);
         return Some(message.to_utf8_string());
     }
     return None;
@@ -359,8 +353,7 @@ fn get_files(user_info: &UserInfo) -> Vec<String> {
             // If the file has a name
             if let Some(name) = file.file_name().to_str() {
                 // Need to decrypt name using user_info.hash()
-                let mut name = SMsg::from_hex_string_one_line(name);
-                name.decrypt(&user_info.hash());
+                let name = &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash();
                 files.push(name.to_utf8_string());
             }
         }

@@ -94,25 +94,26 @@ impl Block512 {
     }
 
     /// Returns the [Sha3_512] hash of the given &str
-    pub fn get_hash(password: &str) -> Block512 {
+    pub fn get_hash(data: &str) -> Block512 {
         // Hashing
         let mut hasher = Sha3_512::new();
-        hasher.update(password.as_bytes());
+        hasher.update(data.as_bytes());
         let result = hasher.finalize();
         return Block512::from_bytes(&result[..]);
     }
 
     /// Returns the [Sha3_512] hash of the given &str as String
-    pub fn get_hash_string(password: &str) -> String {
-        // Hashing
-        let mut hasher = Sha3_512::new();
-        hasher.update(password.as_bytes());
-        let result = hasher.finalize();
-        return Block512::from_bytes(&result[..]).as_hex();
+    pub fn get_hash_string(data: &str) -> String {
+        return Block512::get_hash(data).as_hex();
+    }
+
+    pub fn sum(&self) -> usize {
+        return self.bytes.iter().map(|v| *v as usize).sum();
     }
 }
- 
+
 impl BitXor for &Block512 {
+
     type Output = Block512;
     
     fn bitxor(self, rhs: Self) -> Self::Output {
@@ -123,7 +124,7 @@ impl BitXor for &Block512 {
         return out;
     }
 }
-    
+
 impl Display for Block512 {
 
     // for debugging

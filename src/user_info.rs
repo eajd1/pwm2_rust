@@ -9,7 +9,7 @@ use sha3::Sha3_512;
 #[derive(Debug)]
 pub struct UserInfo {
     username: String,
-    hash: String,
+    hash: Block512,
 }
 
 impl UserInfo {
@@ -24,7 +24,7 @@ impl UserInfo {
             }
             username = get_input("Enter Username: ");
         }
-        let hash = Block512::get_hash_string(&(get_confirm_password() + &username));
+        let hash = Block512::get_hash(&(get_confirm_password() + &username));
         let user_info = UserInfo {
             username,
             hash,
@@ -34,8 +34,15 @@ impl UserInfo {
         return user_info;
     }
 
+    pub fn new_from_string(username: String, password: String) -> UserInfo {
+        UserInfo {
+            username: username.clone(),
+            hash: Block512::get_hash(&(password + &username))
+        }
+    }
+
     pub fn get_keys(&self, salt: &str) -> (Block512, Block512) {
-        let hkdf: hkdf::GenericHkdf<hmac::Hmac<Sha3_512>> = Hkdf::<Sha3_512>::new(Some(salt.as_bytes()), &self.hash.as_bytes());
+        let hkdf: hkdf::GenericHkdf<hmac::Hmac<Sha3_512>> = Hkdf::<Sha3_512>::new(Some(salt.as_bytes()), self.hash.get_bytes());
         let mut key = Block512::new();
         hkdf.expand(b"key-for-encryption", key.get_mut_bytes()).expect("64 us valid length for Sha3_512 to output");
         let mut mac_key = Block512::new();
@@ -43,12 +50,12 @@ impl UserInfo {
         return (key, mac_key);
     }
 
-    pub fn get_hash(&self) -> String {
-        return String::from(&self.hash);
+    pub fn get_hash(&self) -> &Block512 {
+        return &self.hash;
     }
 
     pub fn user_path(&self) -> PathBuf {
-        get_base_path().join(&self.hash)
+        get_base_path().join(&self.hash.as_hex())
     }
 }
 

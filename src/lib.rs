@@ -1,7 +1,5 @@
 use crate::{
-    smsg::SMsg,
-    user_info::UserInfo,
-    entry_file::EntryFile,
+    block::Block512, bytes::Bytes, entry_file::EntryFile, user_info::UserInfo,
 };
 use std::{
     fs, io::{Write, stdin, stdout}, path::{Path, PathBuf}, str::FromStr,
@@ -93,9 +91,9 @@ pub fn get_confirm_password() -> String {
 
 /// Returns the [EntryFile] of the given name, if it exists
 pub fn get_file(user_info: &UserInfo, name: &str) -> Option<EntryFile> {
-    let mut name = SMsg::new::<String>(&String::from(name));
-    name.encrypt(&user_info);
-    match load(&user_info.user_path().join(&name.to_hex_string_one_line())) {
+    let name = Block512::from_bytes(name.as_bytes());
+    let name = &name ^ &user_info.get_hash();
+    match load(&user_info.user_path().join(&name.as_hex())) {
         Ok(file) => Some(EntryFile::from_str(&file).unwrap()),
         Err(_) => {
             None

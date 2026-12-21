@@ -2,7 +2,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use sha3::Sha3_512;
 
 use crate::{
-    block::Block512, bytes::Bytes, user_info::UserInfo,
+    block::Block512, bytes::Bytes, smsg::SMsgError::*, user_info::UserInfo,
 };
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -10,6 +10,14 @@ pub struct SMsg {
     check: Option<Block512>,
     salt: Block512,
     data: Vec<Block512>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SMsgError {
+    AlreadyEncrypted,
+    MissingCheck,
+    IncorrectKey,
+    NoData,
 }
 
 impl SMsg {
@@ -51,44 +59,35 @@ impl SMsg {
         return string;
     }
 
-    /// Turns [SMsg] into a single line [String] of hexadecimal numbers
-    pub fn to_hex_string_one_line(&self) -> String {
-        self.data.iter()
-            .map(|block| -> String {
-                block.as_hex()
-            })
-            .reduce(|l, r| -> String {
-                l + &r
-            })
-            .unwrap_or(String::from("Failed hex string conversion"))
-    }
-
-    pub fn encrypt(&mut self, user_info: &UserInfo) -> Result<(), ()> {
+    pub fn encrypt(&mut self, user_info: &UserInfo) -> Result<(), SMsgError> {
         let (key, mac_key) = user_info.get_keys(&self.salt.to_utf8_string());
 
         if self.check.is_some() {
             // Check should be None (meaning it is plain text)
-            return Err(());
+            return Err(AlreadyEncrypted);
         }
 
+        // Encrypt
         self.cipher(&key);
-
         // Compute MAC
-        let mut mac = Hmac::<Sha3_512>::new_from_slice(mac_key.get_bytes())
-            .expect("HMAC can take key of any size");
-        let data_bytes = self.get_data_bytes().ok_or(())?;
-        mac.update(&data_bytes);
-        let mac_bytes = mac.finalize().into_bytes();
-        self.check = Some(Block512::from_bytes(mac_bytes.as_slice()));
+        self.check = self.compute_mac(&mac_key);
 
         Ok(())
     }
 
-    pub fn decrypt(&mut self, user_info: &UserInfo) -> Result<(), ()> {
-        let (key, _) = user_info.get_keys(&self.salt.to_utf8_string());
+    pub fn decrypt(&mut self, user_info: &UserInfo) -> Result<(), SMsgError> {
+        let (key, mac_key) = user_info.get_keys(&self.salt.to_utf8_string());
 
         if self.check.is_none() {
-            return Err(());
+            return Err(MissingCheck);
+        } else if let Some(mac) = &self.check {
+            let possible_mac = self.compute_mac(&mac_key).expect("There should be data for decryption");
+
+            // If they don't xor to 0 then they aren't equal
+            // Using sum for constant time
+            if (mac ^ &possible_mac).sum() == 0 {
+                return Err(IncorrectKey);
+            }
         }
         self.cipher(&key);
         self.check = None;
@@ -97,12 +96,12 @@ impl SMsg {
     }
 
     /// Returns a copy of this [SMsg] decrypted
-    pub fn decrypted(&self, user_info: &UserInfo) -> Result<SMsg, ()> {
+    pub fn decrypted(&self, user_info: &UserInfo) -> Result<SMsg, SMsgError> {
         let mut copy = self.clone();
-        if let Ok(_) = copy.decrypt(user_info) {
-            return Ok(copy);
+        if let Err(e) = copy.decrypt(user_info) {
+            return Err(e);
         } else {
-            return Err(());
+            return Ok(copy);
         }
     }
 
@@ -116,6 +115,15 @@ impl SMsg {
             *value = &hash ^ value;
             i += 1;
         }
+    }
+
+    fn compute_mac(&self, mac_key: &Block512) -> Option<Block512> {
+        let mut mac = Hmac::<Sha3_512>::new_from_slice(mac_key.get_bytes())
+            .expect("HMAC can take key of any size");
+        let data_bytes = self.get_data_bytes()?;
+        mac.update(&data_bytes);
+        let mac_bytes = mac.finalize().into_bytes();
+        return Some(Block512::from_bytes(mac_bytes.as_slice()));
     }
 
     fn get_data_bytes(&self) -> Option<Vec<u8>> {
@@ -137,7 +145,7 @@ impl SMsg {
         // TODO generate random salt
         SMsg {
             check: None,
-            salt: Block512::from_bytes(b"TODO"),
+            salt: Block512::from_bytes(b"Salt"),
             data: SMsg::from_bytes(&data.to_bytes()),
         }
     }
@@ -198,7 +206,7 @@ impl std::str::FromStr for SMsg {
         if data.len() > 0 {
             // String has more lines indicating there is data
             Ok(SMsg {
-                check: Some(Block512::from_hex(check)),
+                check: if check == "None" { None } else { Some(Block512::from_hex(check)) },
                 salt: Block512::from_bytes(salt.as_bytes()),
                 data: SMsg::parse_bytes(&data),
             })
@@ -219,11 +227,13 @@ use super::*;
 
     #[test]
     fn test_string_conversion() {
-        let smsg = SMsg::new(&Block512::from_bytes(b"test"));
-
+        let mut smsg = SMsg::new(&Block512::from_bytes(b"test"));
         let string = smsg.to_string();
-        println!("{}", string);
+        assert_eq!(smsg, SMsg::from_str(&string).unwrap());
 
+        let user_info = UserInfo::new();
+        smsg.encrypt(&user_info).unwrap();
+        let string = smsg.to_string();
         assert_eq!(smsg, SMsg::from_str(&string).unwrap());
     }
 }

@@ -1,10 +1,5 @@
 use crate::{
-    user_info::UserInfo,
-    entry::Entry,
-    entry_file::EntryFile,
-    smsg::SMsg,
-    get_file,
-    save_file,
+    block::Block512, bytes::Bytes, entry::Entry, entry_file::EntryFile, get_file, save_file, user_info::UserInfo,
 };
 use std::{
     fs, io::prelude::*, net::{TcpListener, TcpStream}, str::FromStr,
@@ -141,7 +136,7 @@ fn valid_ip(ip: &str) -> bool {
 pub fn host(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
     // Check Hash
     if let Message::Hash(user_hash) = read_stream(&stream)? {
-        if user_hash == user_info.get_hash() {
+        if user_hash == user_info.get_hash().as_hex() {
             write_stream(&stream, &Message::Ok)?;
             println!("Matching user found");
         } else {
@@ -229,7 +224,7 @@ pub fn host(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
 
 /// The process of a sync client
 pub fn client(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
-    write_stream(&stream, &Message::Hash(user_info.get_hash()))?;
+    write_stream(&stream, &Message::Hash(user_info.get_hash().as_hex()))?;
     // Transmit the name and date of all the files
     if let Message::Ok = read_stream(&stream)? {
         println!("Connection established");
@@ -350,8 +345,7 @@ fn get_headers(user_info: &UserInfo) -> Vec<(String, DateTime<Utc>)> {
         if let Ok(file) = file {
             if let Some(name) = file.file_name().to_str() {
                 // Need to decrypt name using user_info.hash()
-                let mut name = SMsg::from_hex_string_one_line(name);
-                name.decrypt(&user_info.hash());
+                let name = &Block512::from_bytes(name.as_bytes()) ^ &user_info.get_hash();
                 let name = name.to_utf8_string();
                 if let Some(entry_file) = get_file(&user_info, &name) {
                     let timestamp = entry_file.get(0)

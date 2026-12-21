@@ -1,14 +1,11 @@
 use crate::{
-    *,
-    user_info::UserInfo,
-    entry::Entry,
-    SMsg,
+    block::Block512, bytes::Bytes, entry::Entry, user_info::UserInfo, *,
 };
 
 /// Represents a Single [Entry] and all its backups from a file
 #[derive(Debug)]
 pub struct EntryFile {
-    name: SMsg, // This should always be stored in encrypted form
+    name: Block512, // This should always be stored in encrypted form
     entries: Vec<Entry>,
 }
 
@@ -16,20 +13,15 @@ impl EntryFile {
 
     pub fn new(user_info: &UserInfo, name: &str, entry: Entry) -> EntryFile {
         EntryFile {
-            name: {
-                let mut name = SMsg::new::<String>(&String::from(name));
-                name.encrypt(&user_info);
-                name
-            },
+            name: &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash(),
             entries: vec![entry],
         }
     }
 
     /// Changes the name field to the given name encrypted by the given [UserInfo]
     pub fn rename(&mut self, user_info: &UserInfo, name: &str) {
-        let mut name = SMsg::new::<String>(&String::from(name));
-        name.encrypt(&user_info);
-        self.name = name;
+        let name = Block512::from_bytes(name.as_bytes());
+        self.name = &name ^ user_info.get_hash();
     }
 
     /// Adds a new [Entry] to the [EntryFile]
@@ -56,11 +48,6 @@ impl EntryFile {
         self.entries.len()
     }
 
-    /// Returns a copy of the name field in the [EntryFile]
-    pub fn get_name(&self) -> &SMsg {
-        &self.name
-    }
-
     /// Gets the ith [Entry] from the latest
     pub fn get(&self, i: usize) -> Option<Entry> {
         if i >= self.len() {
@@ -84,14 +71,14 @@ impl EntryFile {
     }
 
     pub fn get_path(&self, user_info: &UserInfo) -> PathBuf {
-        user_info.user_path().join(self.name.to_hex_string_one_line())
+        user_info.user_path().join(self.name.as_hex())
     }
 }
 
 impl std::fmt::Display for EntryFile {
 
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut string = self.name.to_hex_string_one_line() + "\ne\n";
+        let mut string = self.name.as_hex() + "\ne\n";
         string += &self.entries.iter()
             .map(|entry| -> String {
                 entry.to_string()
@@ -114,11 +101,27 @@ impl std::str::FromStr for EntryFile {
         let split = split.next().expect("Couldn't find next value in split")
             .split("\n\n\n");
         Ok(EntryFile {
-            name: SMsg::from_hex_string_one_line(name),
+            name: Block512::from_bytes(name.as_bytes()),
             entries: split.map(|entry| -> Entry {
                 Entry::from_str(&entry).unwrap()
             })
             .collect::<Vec<Entry>>(),
         })
+    }
+}
+
+
+
+#[cfg(test)]
+mod tests {
+    use crate::{block::Block512, bytes::Bytes, user_info::UserInfo};
+
+    #[test]
+    fn test_name_xor() {
+        let name = "test";
+        let user = UserInfo::new_from_string(String::from("test_user"), String::from("password"));
+        let hidden_name = &Block512::from_bytes(name.as_bytes()) ^ user.get_hash();
+        
+        assert_eq!(name, (&hidden_name ^ &user.get_hash()).to_utf8_string());
     }
 }
