@@ -1,11 +1,11 @@
 use hmac::{Hmac, KeyInit, Mac};
+use serde::{Deserialize, Serialize};
 use sha3::Sha3_512;
-
 use crate::{
     block::Block512, bytes::Bytes, smsg::SMsgError::*, user_info::UserInfo,
 };
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SMsg {
     check: Option<Block512>,
     salt: Block512,
@@ -26,7 +26,7 @@ impl SMsg {
         self.data.len()
     }
 
-    fn from_bytes(bytes: &[u8]) -> Vec<Block512> {
+    fn blocks_from_bytes(bytes: &[u8]) -> Vec<Block512> {
         let mut vector = Vec::new();
         let mut i = 0;
         while i < bytes.len() {
@@ -37,15 +37,6 @@ impl SMsg {
             };
             vector.push(Block512::from_bytes(&bytes[i..end]));
             i += 64;
-        }
-        return vector;
-    }
-
-    /// String should be hexadecimal numbers seperated by newlines
-    fn parse_bytes(string: &str) -> Vec<Block512> {
-        let mut vector = Vec::new();
-        for line in string.lines() {
-            vector.push(Block512::from_hex(line));
         }
         return vector;
     }
@@ -85,7 +76,7 @@ impl SMsg {
 
             // If they don't xor to 0 then they aren't equal
             // Using sum for constant time
-            if (mac ^ &possible_mac).sum() == 0 {
+            if (mac ^ &possible_mac).sum() != 0 {
                 return Err(IncorrectKey);
             }
         }
@@ -146,25 +137,8 @@ impl SMsg {
         SMsg {
             check: None,
             salt: Block512::from_bytes(b"Salt"),
-            data: SMsg::from_bytes(&data.to_bytes()),
+            data: SMsg::blocks_from_bytes(&data.to_bytes()),
         }
-    }
-
-    /// Converts a [SMsg] into a <T>.
-    /// Where T impls [Bytes]
-    pub fn extract<T: Bytes>(&self) -> T {
-        return T::from_bytes(&self.data.clone().into_iter()
-            .map( // Convert Vec<Block512> to Vec<Vec<u8>>
-                |x| -> Vec<u8> {
-                    x.to_bytes().to_vec()
-            })
-            .reduce( // Collapse Vec<Vec<u8>> to Vec<u8>
-                |mut l, r| {
-                    l.extend(r);
-                    return l;
-                }                
-            )
-            .expect("Error extracting bytes"));
     }
 }
 
@@ -187,53 +161,33 @@ impl std::fmt::Display for SMsg {
     }
 }
 
-impl std::str::FromStr for SMsg {
-    
-    type Err = ();
-    
-    /// Convert a hex string into [SMsg]
-    ///
-    /// Where each block is seperated by a new line
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut lines = s.lines();
-        let check = lines.next().ok_or(())?;
-        let salt = lines.next().ok_or(())?;
-        let data = lines.map(|s| String::from(s))
-            .reduce(|l, r| -> String {
-                l + &r
-            }).ok_or(())?;
-        
-        if data.len() > 0 {
-            // String has more lines indicating there is data
-            Ok(SMsg {
-                check: if check == "None" { None } else { Some(Block512::from_hex(check)) },
-                salt: Block512::from_bytes(salt.as_bytes()),
-                data: SMsg::parse_bytes(&data),
-            })
-        } else {
-            // String has no data
-            Err(())
-        }
-    }
-}
-
 
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr;
-
-use super::*;
+    use super::*;
 
     #[test]
-    fn test_string_conversion() {
+    fn test_serialisation_conversion() {
         let mut smsg = SMsg::new(&Block512::from_bytes(b"test"));
-        let string = smsg.to_string();
-        assert_eq!(smsg, SMsg::from_str(&string).unwrap());
+        let encoded = rmp_serde::to_vec(&smsg).unwrap();
+        let decoded: SMsg = rmp_serde::from_slice(&encoded).unwrap();
+        assert_eq!(smsg, decoded);
 
-        let user_info = UserInfo::new();
+        let user_info = UserInfo::new_from_str("test_user", "test_password");
         smsg.encrypt(&user_info).unwrap();
-        let string = smsg.to_string();
-        assert_eq!(smsg, SMsg::from_str(&string).unwrap());
+        let encoded = rmp_serde::to_vec(&smsg).unwrap();
+        let decoded: SMsg = rmp_serde::from_slice(&encoded).unwrap();
+        assert_eq!(smsg, decoded);
+    }
+
+    #[test]
+    fn test_encrypt_decrypt() {
+        let user_info = UserInfo::new_from_str("test_user", "test_password");
+        let mut smsg = SMsg::new(&Block512::from_bytes(b"test"));
+        assert_eq!(smsg.to_utf8_string(), String::from("test"));
+        smsg.encrypt(&user_info).unwrap();
+        smsg.decrypt(&user_info).unwrap();
+        assert_eq!(smsg.to_utf8_string(), String::from("test"));
     }
 }

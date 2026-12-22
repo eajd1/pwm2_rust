@@ -3,11 +3,13 @@ use std::{
     fmt::Display,
     ops::BitXor,
 };
+use serde::{Deserialize, Serialize};
 use sha3::{Digest, Sha3_512};
 
 /// Block512 is an array of 64 u8(bytes) representing 512 bits
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Block512 {
+    #[serde(with = "serde_bytes")]
     bytes: [u8; 64],
 }
 
@@ -117,9 +119,9 @@ impl BitXor for &Block512 {
     type Output = Block512;
     
     fn bitxor(self, rhs: Self) -> Self::Output {
-        let mut out = Block512::new();
+        let mut out = self.clone();
         for i in 0..64 {
-            out.bytes[i] = self.bytes[i] ^ rhs.bytes[i];
+            out.bytes[i] ^= rhs.bytes[i];
         }
         return out;
     }

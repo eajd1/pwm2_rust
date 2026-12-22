@@ -1,9 +1,10 @@
+use serde::{Deserialize, Serialize};
 use crate::{
     block::Block512, bytes::Bytes, entry::Entry, user_info::UserInfo, *,
 };
 
 /// Represents a Single [Entry] and all its backups from a file
-#[derive(Debug)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct EntryFile {
     name: Block512, // This should always be stored in encrypted form
     entries: Vec<Entry>,
@@ -12,6 +13,8 @@ pub struct EntryFile {
 impl EntryFile {
 
     pub fn new(user_info: &UserInfo, name: &str, entry: Entry) -> EntryFile {
+        println!("{}", name);
+        println!("{}", (&Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash()).as_hex());
         EntryFile {
             name: &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash(),
             entries: vec![entry],
@@ -78,35 +81,16 @@ impl EntryFile {
 impl std::fmt::Display for EntryFile {
 
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let mut string = self.name.as_hex() + "\ne\n";
+        let mut string = self.name.as_hex() + "\n";
         string += &self.entries.iter()
             .map(|entry| -> String {
                 entry.to_string()
             })
             .reduce(|a, b| -> String {
-                a + "\n\n\n" + &b
+                a + "\n\n" + &b
             })
             .unwrap();
         f.write_fmt(format_args!("{}", string))
-    }
-}
-
-impl std::str::FromStr for EntryFile {
-    
-    type Err = ();
-    
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut split = s.split("\ne\n");
-        let name = split.next().ok_or(())?;
-        let split = split.next().expect("Couldn't find next value in split")
-            .split("\n\n\n");
-        Ok(EntryFile {
-            name: Block512::from_bytes(name.as_bytes()),
-            entries: split.map(|entry| -> Entry {
-                Entry::from_str(&entry).unwrap()
-            })
-            .collect::<Vec<Entry>>(),
-        })
     }
 }
 
@@ -114,12 +98,12 @@ impl std::str::FromStr for EntryFile {
 
 #[cfg(test)]
 mod tests {
-    use crate::{block::Block512, bytes::Bytes, user_info::UserInfo};
+    use super::*;
 
     #[test]
     fn test_name_xor() {
         let name = "test";
-        let user = UserInfo::new_from_string(String::from("test_user"), String::from("password"));
+        let user = UserInfo::new_from_str("test_user", "test_password");
         let hidden_name = &Block512::from_bytes(name.as_bytes()) ^ user.get_hash();
         
         assert_eq!(name, (&hidden_name ^ &user.get_hash()).to_utf8_string());

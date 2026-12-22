@@ -3,10 +3,9 @@ use crate::{
 };
 use std::fmt::Display;
 use chrono::{Utc, DateTime};
+use serde::{Deserialize, Serialize};
 
-// String form for Entry:
-// <timestamp>\n\n<message>\n\n\n
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Entry {
     timestamp: DateTime<Utc>,
     message: SMsg,
@@ -46,24 +45,8 @@ impl Entry {
 impl Display for Entry {
 
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_fmt(format_args!("{:?}\n\n{}",
+        f.write_fmt(format_args!("{:?}\n{}",
                 self.timestamp,
                 self.message.to_string()))
-    }
-}
-
-impl std::str::FromStr for Entry {
-    
-    type Err = ();
-    
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let mut split = s.split("\n\n");
-        let timestamp = split.next().ok_or(())?;
-        let message = split.next().ok_or(())?;
-
-        return Ok(Entry {
-            timestamp: timestamp.parse().map_err(|_| ())?,
-            message: SMsg::from_str(&message)?,
-        })
     }
 }

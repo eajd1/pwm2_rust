@@ -34,10 +34,10 @@ impl UserInfo {
         return user_info;
     }
 
-    pub fn new_from_string(username: String, password: String) -> UserInfo {
+    pub fn new_from_str(username: &str, password: &str) -> UserInfo {
         UserInfo {
-            username: username.clone(),
-            hash: Block512::get_hash(&(password + &username))
+            username: String::from(username),
+            hash: Block512::get_hash(&(String::from(password) + username))
         }
     }
 

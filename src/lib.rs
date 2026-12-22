@@ -2,7 +2,7 @@ use crate::{
     block::Block512, bytes::Bytes, entry_file::EntryFile, user_info::UserInfo,
 };
 use std::{
-    fs, io::{Write, stdin, stdout}, path::{Path, PathBuf}, str::FromStr,
+    fs, io::{Write, stdin, stdout}, path::{Path, PathBuf},
 };
 use rpassword::read_password;
 
@@ -16,12 +16,12 @@ pub mod connect;
 
 
 
-pub fn save(path: &Path, string: &str) -> std::io::Result<()> {
-    fs::write(path, string)
+pub fn save(path: &Path, data: &Vec<u8>) -> std::io::Result<()> {
+    fs::write(path, data)
 }
 
-pub fn load(path: &Path) -> Result<String, std::io::Error> {
-    fs::read_to_string(path)
+pub fn load(path: &Path) -> Result<Vec<u8>, std::io::Error> {
+    fs::read(path)
 }
 
 pub fn confirm_message(message: &str) -> bool {
@@ -67,8 +67,8 @@ pub fn get_password(message: &str) -> String {
         stdout().flush().unwrap();
         match read_password() {
             Ok(password) => return password,
-            Err(_) => {
-                println!("Couldn't read password");
+            Err(e) => {
+                println!("Couldn't read password ({})", e);
                 continue;
             },
         }
@@ -94,7 +94,7 @@ pub fn get_file(user_info: &UserInfo, name: &str) -> Option<EntryFile> {
     let name = Block512::from_bytes(name.as_bytes());
     let name = &name ^ &user_info.get_hash();
     match load(&user_info.user_path().join(&name.as_hex())) {
-        Ok(file) => Some(EntryFile::from_str(&file).unwrap()),
+        Ok(file) => Some(rmp_serde::from_slice(&file).unwrap()),
         Err(_) => {
             None
         },
@@ -103,5 +103,5 @@ pub fn get_file(user_info: &UserInfo, name: &str) -> Option<EntryFile> {
 
 /// Saves the given [EntryFile] to the disk
 pub fn save_file(user_info: &UserInfo, entry_file: &EntryFile) -> std::io::Result<()> {
-    save(&entry_file.get_path(&user_info), &entry_file.to_string())
+    save(&entry_file.get_path(&user_info), &rmp_serde::to_vec(&entry_file).unwrap())
 }

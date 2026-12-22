@@ -3,7 +3,7 @@
 use pwm2_rust::{
     block::Block512, bytes::Bytes, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
 };
-use std::{fs, path::Path};
+use std::fs;
 use rand::Rng;
 use arboard::Clipboard;
 
@@ -66,14 +66,14 @@ fn main() {
                 revert(&user_info, name, backup);
             },
             ["list"] => {
-                for file in get_files(&user_info) {
-                    println!("{}", file);
+                for file_name in get_file_names(&user_info) {
+                    println!("{}", file_name);
                 }
             },
             ["list", search] => {
-                for file in get_files(&user_info) {
-                    if file.to_lowercase().contains(&search.to_lowercase()) {
-                        println!("{}", file);
+                for file_name in get_file_names(&user_info) {
+                    if file_name.to_lowercase().contains(&search.to_lowercase()) {
+                        println!("{}", file_name);
                     }
                 }
             }
@@ -162,37 +162,6 @@ fn main() {
             ["user"] => println!("{}", user_info),
             ["clear"] => {
                 clearscreen::clear().expect("Failed to clear screen");
-            },
-            ["export"] => {
-                for file in fs::read_dir(user_info.user_path())
-                    .expect("Unable to read user directory") {
-                    // If there is a file
-                    if let Ok(file) = file {
-                        // If the file has a name
-                        if let Some(name) = file.file_name().to_str() {
-                            // Need to decrypt name using user_info.get_hash()
-                            let name = &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash();
-                            let name = name.to_utf8_string();
-
-                            if let Some(entry_file) = get_file(&user_info, &name) {
-                                let mut output = String::new();
-                                for index in 0..entry_file.len() {
-                                    if let Some(entry) = entry_file.get(index) {
-                                        let mut message = entry.get_message();
-                                        message.decrypt(&user_info).unwrap();
-                                        output = output + &entry.get_timestamp().to_string() + "\n" + &message.to_utf8_string() + "\n";
-                                    }
-                                }
-                                println!("{}", &name);
-                                if let Err(e) = save(Path::new(&format!("plain/{}.txt", name)), &output) {
-                                    println!("{}", e);
-                                }
-                            } else {
-                                println!("\nCould not find file: {}\n", name);
-                            }
-                        }
-                    }
-                }
             },
             ["exit", ..] => break,
             [""] | [] => continue,
@@ -344,21 +313,21 @@ fn revert(user_info: &UserInfo, name: &str, index: usize) {
     }
 }
 
-fn get_files(user_info: &UserInfo) -> Vec<String> {
-    let mut files = vec![];
+fn get_file_names(user_info: &UserInfo) -> Vec<String> {
+    let mut file_names = vec![];
     for file in fs::read_dir(user_info.user_path())
         .expect("Unable to read user directory") {
         // If there is a file
         if let Ok(file) = file {
             // If the file has a name
             if let Some(name) = file.file_name().to_str() {
-                // Need to decrypt name using user_info.hash()
+                // Need to decrypt name using user_info.get_hash()
                 let name = &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash();
-                files.push(name.to_utf8_string());
+                file_names.push(name.to_utf8_string());
             }
         }
     }
-    return files;
+    return file_names;
 }
 
 fn show_save(result: std::io::Result<()>) {

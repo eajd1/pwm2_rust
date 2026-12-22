@@ -2,7 +2,7 @@ use crate::{
     block::Block512, bytes::Bytes, entry::Entry, entry_file::EntryFile, get_file, save_file, user_info::UserInfo,
 };
 use std::{
-    fs, io::prelude::*, net::{TcpListener, TcpStream}, str::FromStr,
+    fs, io::prelude::*, net::{TcpListener, TcpStream},
 };
 use local_ip_address::local_ip;
 use chrono::{Utc, DateTime};
@@ -50,7 +50,7 @@ impl Message {
             str if str.starts_with("Request ") =>
                 Self::Request(str.trim_start_matches("Request ").to_string()),
             str if str.starts_with("Entry ") => {
-                Self::Entry(Entry::from_str(str.trim_start_matches("Entry ")).unwrap())
+                Self::Entry(rmp_serde::from_slice(str.trim_start_matches("Entry ").as_bytes()).unwrap())
             },
 
             _ => Self::Error(String::from("Invalid Message")),
