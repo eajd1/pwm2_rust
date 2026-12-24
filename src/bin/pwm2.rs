@@ -322,7 +322,7 @@ fn get_file_names(user_info: &UserInfo) -> Vec<String> {
             // If the file has a name
             if let Some(name) = file.file_name().to_str() {
                 // Need to decrypt name using user_info.get_hash()
-                let name = &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash();
+                let name = &Block512::from_hex(name) ^ user_info.get_hash();
                 file_names.push(name.to_utf8_string());
             }
         }
