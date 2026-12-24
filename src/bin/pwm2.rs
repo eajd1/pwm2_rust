@@ -1,7 +1,7 @@
 // pwm2.3
 
 use pwm2_rust::{
-    block::Block512, bytes::Bytes, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
+    block::Block512, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
 };
 use std::fs;
 use rand::Rng;
@@ -25,24 +25,26 @@ fn main() {
         let args: Vec<&str> = input.as_str().split(' ').collect();
         match args[..] {
             ["new", name] => {
-                let entry = new_entry(&user_info);
-                if let Some(mut entry_file) = get_file(&user_info, name) {
-                    entry_file.add(entry);
-                    show_save(save_file(&user_info, &entry_file));
-                } else {
-                    let entry_file = EntryFile::new(&user_info, name, entry);
-                    show_save(save_file(&user_info, &entry_file));
+                if let Some(entry) = new_entry(&user_info) {
+                    if let Some(mut entry_file) = get_file(&user_info, name) {
+                        entry_file.add(entry);
+                        show_save(save_file(&user_info, &entry_file));
+                    } else {
+                        let entry_file = EntryFile::new(&user_info, name, entry);
+                        show_save(save_file(&user_info, &entry_file));
+                    }
                 }
             },
             ["new", name, length] if length.parse::<usize>().is_ok() => {
                 let length = length.parse::<usize>().unwrap();
-                let entry = random_entry(&user_info, length);
-                if let Some(mut entry_file) = get_file(&user_info, name) {
-                    entry_file.add(entry);
-                    show_save(save_file(&user_info, &entry_file));
-                } else {
-                    let entry_file = EntryFile::new(&user_info, name, entry);
-                    show_save(save_file(&user_info, &entry_file));
+                if let Some(entry) = random_entry(&user_info, length) {
+                    if let Some(mut entry_file) = get_file(&user_info, name) {
+                        entry_file.add(entry);
+                        show_save(save_file(&user_info, &entry_file));
+                    } else {
+                        let entry_file = EntryFile::new(&user_info, name, entry);
+                        show_save(save_file(&user_info, &entry_file));
+                    }
                 }
             },
             ["open", name] => open(&user_info, name, 0),
@@ -170,13 +172,16 @@ fn main() {
     }
 }
 
-fn new_entry(user_info: &UserInfo) -> Entry {
+fn new_entry(user_info: &UserInfo) -> Option<Entry> {
     let mut message = SMsg::new::<String>(&get_input("Enter message: "));
-    message.encrypt(user_info);
-    return Entry::new(message);
+    if let Err(e) = message.encrypt(user_info) {
+        println!("Error encrypting file: {:?}", e);
+        return None;
+    }
+    return Some(Entry::new(message));
 }
 
-fn random_entry(user_info: &UserInfo, length: usize) -> Entry {
+fn random_entry(user_info: &UserInfo, length: usize) -> Option<Entry> {
     let mut string = memorable_string(length);
     println!("{}", string);
     let mut input = get_input("generate a new password? (y/n) ").to_lowercase();
@@ -186,8 +191,11 @@ fn random_entry(user_info: &UserInfo, length: usize) -> Entry {
         input = get_input("generate a new password? (y/n) ").to_lowercase();
     }
     let mut message = SMsg::new::<String>(&string);
-    message.encrypt(user_info);
-    return Entry::new(message);
+    if let Err(e) = message.encrypt(user_info) {
+        println!("Error encrypting file: {:?}", e);
+        return None;
+    }
+    return Some(Entry::new(message));
 }
 
 /// Creates a random string by generating small(4-7) random alphanumeric substrings
@@ -250,7 +258,10 @@ fn open_entry(user_info: &UserInfo, entry_file: &EntryFile, index: usize) ->
     Option<String> {
     if let Some(entry) = entry_file.get(index) {
         let mut message = entry.get_message();
-        message.decrypt(user_info);
+        if let Err(e) = message.decrypt(user_info) {
+            println!("Error decrypting file: {:?}", e);
+            return None;
+        }
         return Some(message.to_utf8_string());
     }
     return None;
@@ -277,9 +288,10 @@ fn copy(user_info: &UserInfo, name: &str, index: usize, clipboard: &mut Clipboar
 fn update(user_info: &UserInfo, entry_file: &mut EntryFile) {
     if let Some(latest) = open_entry(&user_info, &entry_file, 0) {
         println!("{}", &latest);
-        let entry = new_entry(&user_info);
-        entry_file.add(entry);
-        show_save(save_file(&user_info, &entry_file));
+        if let Some(entry) = new_entry(&user_info) {
+            entry_file.add(entry);
+            show_save(save_file(&user_info, &entry_file));
+        }
     } else {
         println!("Couldn't open entry");
     }
