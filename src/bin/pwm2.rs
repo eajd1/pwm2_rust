@@ -1,9 +1,10 @@
 // pwm2.3
 
+use chrono::{DateTime, NaiveDateTime};
 use pwm2_rust::{
-    block::Block512, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
+    block::Block512, bytes::Bytes, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
 };
-use std::fs;
+use std::{fs, path::Path};
 use rand::Rng;
 use arboard::Clipboard;
 
@@ -167,6 +168,33 @@ fn main() {
             },
             ["exit", ..] => break,
             [""] | [] => continue,
+            ["import"] => {
+                for file in fs::read_dir("./plain")
+                    .expect("Unable to read user directory") {
+                    // If there is a file
+                    if let Ok(file) = file {
+                        // If the file has a name
+                        if let Some(name) = file.file_name().to_str() {
+                            let data = load(Path::new(&format!("./plain/{}", name))).unwrap();
+                            let data = String::from_bytes(&data);
+                            let mut lines = data.lines();
+                            println!("{}", name);
+                            let mut entry_file = EntryFile::new_empty(&user_info, name.trim_end_matches(".txt"));
+                            let fmt = "%Y-%m-%d %H:%M:%S.%f UTC";
+                            while let Some(time) = lines.next() {
+                                let timestamp = NaiveDateTime::parse_from_str(time, fmt).unwrap().and_utc();
+                                let msg = lines.next().unwrap();
+                                let mut msg = SMsg::new(&String::from(msg));
+                                msg.encrypt(&user_info).unwrap();
+                                let entry = Entry::new_manual(msg, timestamp);
+                                entry_file.add(entry);
+                            }
+                            println!("{}", entry_file);
+                            save_file(&user_info, &entry_file).unwrap();
+                        }
+                    }
+                }
+            },
             _ => println!("Invalid input. Type 'help' for list of commands"),
         }
     }

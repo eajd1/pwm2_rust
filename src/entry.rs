@@ -24,6 +24,10 @@ impl Entry {
         }
     }
 
+    pub fn new_manual(message: SMsg, timestamp: DateTime<Utc>) -> Entry {
+        Entry { timestamp, message, }
+    }
+
     /// Returns a new Entry containing the same timestamp is this one
     pub fn just_date(&self) -> Entry {
         Entry {

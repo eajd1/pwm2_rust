@@ -13,11 +13,16 @@ pub struct EntryFile {
 impl EntryFile {
 
     pub fn new(user_info: &UserInfo, name: &str, entry: Entry) -> EntryFile {
-        println!("{}", name);
-        println!("{}", (&Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash()).as_hex());
         EntryFile {
             name: &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash(),
             entries: vec![entry],
+        }
+    }
+
+    pub fn new_empty(user_info: &UserInfo, name: &str) -> EntryFile {
+        EntryFile {
+            name: &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash(),
+            entries: vec![],
         }
     }
 
@@ -30,6 +35,7 @@ impl EntryFile {
     /// Adds a new [Entry] to the [EntryFile]
     pub fn add(&mut self, entry: Entry) {
         self.entries.push(entry);
+        self.entries.sort_by_key(|item| *item.get_timestamp());
     }
 
     /// Removes the ith [Entry] from the latest
@@ -41,8 +47,7 @@ impl EntryFile {
         }
         let i = i % self.entries.len();
         match self.entries.len() {
-            0 => panic!("There should always be >=1 entry in an entry file"),
-            1 => Err(String::from("Cannot remove last entry")),
+            0 => Err(String::from("No Entries to remove")),
             n => { self.entries.remove(n - 1 - i); Ok(()) },
         }
     }
@@ -57,7 +62,7 @@ impl EntryFile {
             return None;
         }
         match self.entries.len() {
-            0 => panic!("There should always be >=1 entry in an entry file"),
+            0 => None,
             n => Some(self.entries[n - 1 - i].clone()),
         }
     }
