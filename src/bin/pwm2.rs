@@ -91,7 +91,7 @@ fn main() {
                 if let Some(entry_file) = get_file(&user_info, name) {
                     let dates = entry_file.dates();
                     for i in 0..dates.len() {
-                        println!("{}: {}", i, dates[i].get_timestamp());
+                        println!("{}: {}", i, dates[i]);
                     }
                 }
             },

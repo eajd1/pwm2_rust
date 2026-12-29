@@ -1,3 +1,4 @@
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use crate::{
     block::Block512, bytes::Bytes, entry::Entry, user_info::UserInfo, *,
@@ -28,6 +29,7 @@ impl EntryFile {
     /// Adds a new [Entry] to the [EntryFile]
     pub fn add(&mut self, entry: Entry) {
         self.entries.push(entry);
+        self.entries.sort_by_key(|k| *k.get_timestamp());
     }
 
     /// Removes the ith [Entry] from the latest
@@ -60,12 +62,21 @@ impl EntryFile {
         }
     }
 
-    /// Returns a vec of [Entry]ies that have the same dates as the ones
-    /// in this [EntryFile] but without the data
-    pub fn dates(&self) -> Vec<Entry> {
+    /// Returns the [Entry] with the matching timestamp
+    pub fn get_entry_from_date(&self, timestamp: &DateTime<Utc>) -> Option<Entry> {
+        for entry in &self.entries {
+            if entry.get_timestamp() == timestamp {
+                return Some(entry.clone());
+            }
+        }
+        return None;
+    }
+
+    /// Returns a vec of [DateTime] from all the [Entry] in this [EntryFile]
+    pub fn dates(&self) -> Vec<DateTime<Utc>> {
         let mut vec = vec![];
-        for i in 0..self.entries.len() {
-            vec.push(self.entries[i].just_date());
+        for entry in &self.entries {
+            vec.push(entry.get_timestamp().clone());
         }
         vec.reverse();
         return vec;

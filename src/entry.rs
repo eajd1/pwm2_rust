@@ -24,14 +24,6 @@ impl Entry {
         }
     }
 
-    /// Returns a new Entry containing the same timestamp is this one
-    pub fn just_date(&self) -> Entry {
-        Entry {
-            timestamp: self.timestamp.clone(),
-            message: SMsg::new::<String>(&String::new()),
-        }
-    }
-
     pub fn get_timestamp(&self) -> &DateTime<Utc> {
         &self.timestamp
     }
