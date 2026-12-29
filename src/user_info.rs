@@ -42,11 +42,14 @@ impl UserInfo {
     }
 
     pub fn get_keys(&self, salt: &str) -> (Block512, Block512) {
-        let hkdf: hkdf::GenericHkdf<hmac::Hmac<Sha3_512>> = Hkdf::<Sha3_512>::new(Some(salt.as_bytes()), self.hash.get_bytes());
+        let hkdf: hkdf::GenericHkdf<hmac::Hmac<Sha3_512>> =
+            Hkdf::<Sha3_512>::new(Some(salt.as_bytes()), self.hash.get_bytes());
         let mut key = Block512::new();
-        hkdf.expand(b"key-for-encryption", key.get_mut_bytes()).expect("64 us valid length for Sha3_512 to output");
+        hkdf.expand(b"key-for-encryption", key.get_mut_bytes())
+            .expect("64 us valid length for Sha3_512 to output");
         let mut mac_key = Block512::new();
-        hkdf.expand(b"key-for-authentication", mac_key.get_mut_bytes()).expect("64 us valid length for Sha3_512 to output");
+        hkdf.expand(b"key-for-authentication", mac_key.get_mut_bytes())
+            .expect("64 us valid length for Sha3_512 to output");
         return (key, mac_key);
     }
 

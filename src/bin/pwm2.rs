@@ -1,7 +1,8 @@
 // pwm2.3
 
 use pwm2_rust::{
-    block::Block512, connect, entry::Entry, entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
+    block::Block512, connect, entry::Entry,
+    entry_file::EntryFile, smsg::SMsg, user_info::UserInfo, *,
 };
 use std::fs;
 use rand::Rng;

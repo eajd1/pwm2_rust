@@ -13,8 +13,6 @@ pub struct EntryFile {
 impl EntryFile {
 
     pub fn new(user_info: &UserInfo, name: &str, entry: Entry) -> EntryFile {
-        println!("{}", name);
-        println!("{}", (&Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash()).as_hex());
         EntryFile {
             name: &Block512::from_bytes(name.as_bytes()) ^ user_info.get_hash(),
             entries: vec![entry],

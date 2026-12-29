@@ -1,5 +1,6 @@
 use crate::{
-    block::Block512, bytes::Bytes, entry::Entry, entry_file::EntryFile, get_file, save_file, user_info::UserInfo,
+    block::Block512, entry::Entry, entry_file::EntryFile,
+    get_file, save_file, user_info::UserInfo,
 };
 use std::{
     fs, io::prelude::*, net::{TcpListener, TcpStream},
@@ -21,8 +22,9 @@ pub enum Message {
 
 impl Message {
 
-    pub fn new(string: &str) -> Self {
-        match string {
+    pub fn new(data: &Vec<u8>) -> Self {
+        let string = convert_buffer(data);
+        match string.as_str() {
             "Exit" => Self::Exit,
             "Ok" => Self::Ok,
             "Invalid" => Self::Invalid,
@@ -50,32 +52,31 @@ impl Message {
             str if str.starts_with("Request ") =>
                 Self::Request(str.trim_start_matches("Request ").to_string()),
             str if str.starts_with("Entry ") => {
-                Self::Entry(rmp_serde::from_slice(str.trim_start_matches("Entry ").as_bytes()).unwrap())
+                Self::Entry(rmp_serde::from_slice(&data[6..]).unwrap())
             },
 
             _ => Self::Error(String::from("Invalid Message")),
         }
     }
-}
 
-impl std::fmt::Display for Message {
-
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_fmt(format_args!("{}",
-            match self {
-                Self::Exit => String::from("Exit"),
-                Self::Ok => String::from("Ok"),
-                Self::Hash(str) => String::from("Hash ") + &str,
-                Self::Error(str) => String::from("Error ") + &str,
-                Self::Invalid => String::from("Invalid"),
-                Self::Header((name, date)) =>
-                    String::from("Header ") + &name + "\n" + &format!("{:?}", date),
-                Self::Name(str) => String::from("Name ") + &str,
-                Self::Request(str) => String::from("Request ") + &str,
-                Self::Entry(entry) => String::from("Entry ") + &entry.to_string(),
-                //_ => todo!(),
-            }
-        ))
+    fn package(&self) -> Vec<u8> {
+        match self {
+            Self::Exit => "Exit".into(),
+            Self::Ok => "Ok".into(),
+            Self::Hash(str) => (String::from("Hash ") + &str).into(),
+            Self::Error(str) => (String::from("Error ") + &str).into(),
+            Self::Invalid => "Invalid".into(),
+            Self::Header((name, date)) =>
+                (String::from("Header ") + &name + "\n" + &format!("{:?}", date)).into(),
+            Self::Name(str) => (String::from("Name ") + &str).into(),
+            Self::Request(str) => (String::from("Request ") + &str).into(),
+            Self::Entry(entry) => {
+                let mut message = "Entry ".as_bytes().to_vec();
+                message.append(&mut rmp_serde::to_vec(entry).unwrap());
+                message
+            },
+            //_ => todo!(),
+        }
     }
 }
 
@@ -125,7 +126,7 @@ fn valid_ip(ip: &str) -> bool {
 // Repeat below until files sent
 //     Host: Request File
 //     Client: File
-// Host: Ok -> Client: Ok
+//     Host: Ok -> Client: Ok
 // Repeat below until files sent
 //     Host: File Name
 //     Client: Ok
@@ -169,7 +170,9 @@ pub fn host(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
     let client_required = get_diff(&host_headers, &client_headers);
 
     // Request files
-    println!("Requesting files");
+    if host_required.len() > 0 {
+        println!("Requesting files");
+    }
     for header in host_required {
         let (name, _) = header;
         // Request File
@@ -191,13 +194,19 @@ pub fn host(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
                 }
             }
             write_stream(&stream, &Message::Ok)?;
+            match read_stream(&stream)? {
+                Message::Ok => (),
+                _ => return communication_error(&stream),
+            }
         } else {
             return communication_error(&stream);
         }
     }
 
     // Send files
-    println!("Sending files");
+    if client_required.len() > 0 {
+        println!("Sending files");
+    }
     for header in client_required {
         let (name, _) = header;
         if let Some(file) = get_file(&user_info, &name) {
@@ -257,13 +266,17 @@ pub fn client(stream: TcpStream, user_info: &UserInfo) -> std::io::Result<()> {
             Message::Request(name) => {
                 // Host requesting file
                 if let Some(file) = get_file(&user_info, &name) {
-                    let entry = file.get(0).expect("No entry in file");
-                    // Send Entry
-                    println!("Sending file '{}'", &name);
-                    write_stream(&stream, &Message::Entry(entry))?;
-                    match read_stream(&stream)? {
-                        Message::Ok => write_stream(&stream, &Message::Ok)?,
-                        _ => return communication_error(&stream),
+                    if let Some(entry) = file.get(0) {
+                        // Send Entry
+                        println!("Sending file '{}'", &name);
+                        write_stream(&stream, &Message::Entry(entry))?;
+                        match read_stream(&stream)? {
+                            Message::Ok => write_stream(&stream, &Message::Ok)?,
+                            _ => return communication_error(&stream),
+                        }
+                    } else {
+                        write_stream(&stream,
+                            &Message::Error(String::from("Requested entry not found")))?
                     }
                 }
             },
@@ -318,7 +331,7 @@ fn read_stream(mut stream: &TcpStream) -> std::io::Result<Message> {
             match stream.read(&mut buf[..]) {
                 Ok(_) => {
                     //println!("Received: {}", convert_buffer(&buf));
-                    Ok(Message::new(&convert_buffer(&buf)))
+                    Ok(Message::new(&buf))
                 },
                 Err(e) => Err(e),
             }
@@ -330,10 +343,10 @@ fn read_stream(mut stream: &TcpStream) -> std::io::Result<Message> {
 /// Calls [write] on the given [TcpStream] and returns the [Result]
 fn write_stream(mut stream: &TcpStream, message: &Message) -> std::io::Result<()> {
     //println!("Sent: {}", &message);
-    let data = message.to_string();
-    let len = data.as_bytes().len() as u32;
+    let data = message.package();
+    let len = data.len() as u32;
     stream.write(&len.to_be_bytes())?;
-    stream.write(data.as_bytes())?;
+    stream.write(&data)?;
     Ok(())
 }
 
@@ -344,8 +357,8 @@ fn get_headers(user_info: &UserInfo) -> Vec<(String, DateTime<Utc>)> {
         .expect("Unable to read user directory") {
         if let Ok(file) = file {
             if let Some(name) = file.file_name().to_str() {
-                // Need to decrypt name using user_info.hash()
-                let name = &Block512::from_bytes(name.as_bytes()) ^ &user_info.get_hash();
+                // Need to decrypt name using user_info.get_hash()
+                let name = &Block512::from_hex(name) ^ user_info.get_hash();
                 let name = name.to_utf8_string();
                 if let Some(entry_file) = get_file(&user_info, &name) {
                     let timestamp = entry_file.get(0)

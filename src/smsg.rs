@@ -72,7 +72,8 @@ impl SMsg {
         if self.check.is_none() {
             return Err(MissingCheck);
         } else if let Some(mac) = &self.check {
-            let possible_mac = self.compute_mac(&mac_key).expect("There should be data for decryption");
+            let possible_mac = self.compute_mac(&mac_key)
+                .expect("There should be data for decryption");
 
             // If they don't xor to 0 then they aren't equal
             // Using sum for constant time
